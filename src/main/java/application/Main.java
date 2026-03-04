@@ -4,6 +4,7 @@ import model.card.NumberCard;
 import model.engine.GameEngine;
 import model.operator.*;
 import model.player.Player;
+import util.SoundManager;
 
 import javafx.animation.KeyFrame;
 import javafx.animation.PauseTransition;
@@ -33,7 +34,6 @@ public class Main extends Application {
 
     private GameEngine engine;
 
-    // ระบบเวลาและสถานะเกม
     private Timeline turnTimer;
     private Timeline gameTimer;
     private int maxTurnSeconds = 20;
@@ -43,18 +43,16 @@ public class Main extends Application {
     private boolean isAutoSkipping = false;
     private boolean isGameOver = false;
 
-    // UI Elements
     private FlowPane p1HandPanel, p2HandPanel;
     private VBox leftPanel, rightPanel;
     private HBox expressionPanel;
     private Label targetCardLabel, resultLabel, turnTimerLabel, totalTimerLabel, turnLabel;
+    private Label effectWarningLabel; // แจ้งเตือนสถานะการ์ดพิเศษ
     private Button btnSubmit, btnSkip, btnChangeTarget, btnRestart;
 
-    // Operator Buttons Arrays
     private List<Button> p1Operators = new ArrayList<>();
     private List<Button> p2Operators = new ArrayList<>();
 
-    // Settings Elements
     private CheckBox chkPlusMinus;
     private CheckBox chkParity;
     private CheckBox chkMathOrder;
@@ -66,13 +64,17 @@ public class Main extends Application {
     public void start(Stage primaryStage) {
         BorderPane root = new BorderPane();
         root.setPadding(new Insets(10));
-        root.setStyle("-fx-background-color: #f4f4f4;");
 
-        // --- ส่วนการตั้งค่าและปุ่มด้านบน (Top Settings Bar) แบ่งเป็น 2 แถว ---
+        // ใส่ภาพพื้นหลังของบอร์ดหลัก
+        root.setStyle("-fx-background-image: url('/images/board_bg.png'); " +
+                "-fx-background-size: cover; " +
+                "-fx-background-position: center; " +
+                "-fx-background-repeat: no-repeat;");
+
         VBox topSettingsContainer = new VBox(10);
         topSettingsContainer.setAlignment(Pos.CENTER);
         topSettingsContainer.setPadding(new Insets(10));
-        topSettingsContainer.setStyle("-fx-background-color: #e0e0e0; -fx-border-color: #bbb; -fx-border-radius: 5px;");
+        topSettingsContainer.setStyle("-fx-background-color: rgba(224, 224, 224, 0.9); -fx-border-color: #bbb; -fx-border-radius: 5px; -fx-background-radius: 5px;");
 
         HBox topRow1 = new HBox(15);
         topRow1.setAlignment(Pos.CENTER);
@@ -113,26 +115,17 @@ public class Main extends Application {
 
         chkPlusMinus = new CheckBox("อนุญาต +/- 1 (ถ้าสีเดียวกัน)");
         chkPlusMinus.setOnAction(e -> {
-            if(engine != null) {
-                engine.ruleAllowPlusMinusOne = chkPlusMinus.isSelected();
-                updateUI();
-            }
+            if(engine != null) { engine.ruleAllowPlusMinusOne = chkPlusMinus.isSelected(); updateUI(); }
         });
 
         chkParity = new CheckBox("อนุญาต คู่/คี่ เหมือนกัน (ถ้าสีเดียวกัน)");
         chkParity.setOnAction(e -> {
-            if(engine != null) {
-                engine.ruleAllowSameParity = chkParity.isSelected();
-                updateUI();
-            }
+            if(engine != null) { engine.ruleAllowSameParity = chkParity.isSelected(); updateUI(); }
         });
 
         chkMathOrder = new CheckBox("ใช้หลักคณิตศาสตร์ (ทำ x, ÷ ก่อน)");
         chkMathOrder.setOnAction(e -> {
-            if(engine != null) {
-                engine.useMathematicalOrder = chkMathOrder.isSelected();
-                updateUI();
-            }
+            if(engine != null) { engine.useMathematicalOrder = chkMathOrder.isSelected(); updateUI(); }
         });
 
         totalTimerLabel = new Label("Total Game Time: 03:00");
@@ -143,25 +136,21 @@ public class Main extends Application {
         topSettingsContainer.getChildren().addAll(topRow1, topRow2);
         root.setTop(topSettingsContainer);
 
-        // โหลด Engine ไว้ใช้เตรียมสร้าง UI ชั่วคราว
         Player p1 = new Player("Player 1 (Left)");
         Player p2 = new Player("Player 2 (Right)");
         engine = new GameEngine(p1, p2, initialCardsCount);
 
-        // --- ส่วนผู้เล่นฝั่งซ้าย ---
         leftPanel = new VBox(10);
         leftPanel.setAlignment(Pos.TOP_CENTER);
         leftPanel.setPrefWidth(250);
-        leftPanel.setStyle("-fx-background-color: #e6f7ff; -fx-padding: 10px; -fx-border-color: #ccc;");
+        leftPanel.setStyle("-fx-background-color: rgba(230, 247, 255, 0.9); -fx-padding: 10px; -fx-border-color: #ccc; -fx-background-radius: 10px;");
         Label l1 = new Label("Player 1 Hand");
         l1.setFont(Font.font("Arial", FontWeight.BOLD, 16));
 
-        // แถบปุ่มเครื่องหมายสำหรับ P1
         HBox p1OpBox = new HBox(5);
         p1OpBox.setAlignment(Pos.CENTER);
         Operator[] ops1 = {new AddOperator(), new SubtractOperator(), new MultiplyOperator(), new DivideOperator()};
         for(Operator op : ops1) {
-            // ส่งหมายเลขผู้เล่น (1) ไปแทนการส่ง Object Player เพื่อแก้บั๊กข้อมูลเก่าตกค้าง
             Button b = createOperatorButton(op, 1);
             p1Operators.add(b);
             p1OpBox.getChildren().add(b);
@@ -173,20 +162,17 @@ public class Main extends Application {
         s1.setPrefHeight(400);
         leftPanel.getChildren().addAll(l1, p1OpBox, s1);
 
-        // --- ส่วนผู้เล่นฝั่งขวา ---
         rightPanel = new VBox(10);
         rightPanel.setAlignment(Pos.TOP_CENTER);
         rightPanel.setPrefWidth(250);
-        rightPanel.setStyle("-fx-background-color: #ffe6e6; -fx-padding: 10px; -fx-border-color: #ccc;");
+        rightPanel.setStyle("-fx-background-color: rgba(255, 230, 230, 0.9); -fx-padding: 10px; -fx-border-color: #ccc; -fx-background-radius: 10px;");
         Label l2 = new Label("Player 2 Hand");
         l2.setFont(Font.font("Arial", FontWeight.BOLD, 16));
 
-        // แถบปุ่มเครื่องหมายสำหรับ P2
         HBox p2OpBox = new HBox(5);
         p2OpBox.setAlignment(Pos.CENTER);
         Operator[] ops2 = {new AddOperator(), new SubtractOperator(), new MultiplyOperator(), new DivideOperator()};
         for(Operator op : ops2) {
-            // ส่งหมายเลขผู้เล่น (2) ไปแทน
             Button b = createOperatorButton(op, 2);
             p2Operators.add(b);
             p2OpBox.getChildren().add(b);
@@ -198,16 +184,20 @@ public class Main extends Application {
         s2.setPrefHeight(400);
         rightPanel.getChildren().addAll(l2, p2OpBox, s2);
 
-        // --- ส่วนตรงกลาง ---
-        VBox centerPanel = new VBox(20);
+        VBox centerPanel = new VBox(15);
         centerPanel.setAlignment(Pos.CENTER);
         centerPanel.setPadding(new Insets(20));
+        centerPanel.setStyle("-fx-background-color: rgba(255, 255, 255, 0.7); -fx-background-radius: 15px;"); // ทำให้ตรงกลางอ่านง่ายขึ้น
 
         turnLabel = new Label();
         turnLabel.setFont(Font.font("Arial", FontWeight.BOLD, 24));
         turnTimerLabel = new Label("Turn Time: " + maxTurnSeconds + "s");
         turnTimerLabel.setFont(Font.font("Arial", FontWeight.BOLD, 20));
         turnTimerLabel.setTextFill(javafx.scene.paint.Color.RED);
+
+        effectWarningLabel = new Label("");
+        effectWarningLabel.setFont(Font.font("Arial", FontWeight.BOLD, 16));
+        effectWarningLabel.setTextFill(javafx.scene.paint.Color.DARKMAGENTA);
 
         Label targetTitle = new Label("Current Target Card");
         targetCardLabel = new Label();
@@ -242,7 +232,7 @@ public class Main extends Application {
         btnSubmit.setOnAction(e -> handleSubmit());
 
         centerPanel.getChildren().addAll(
-                turnLabel, turnTimerLabel,
+                turnLabel, effectWarningLabel, turnTimerLabel,
                 targetTitle, targetCardLabel, actionBox,
                 expTitle, expScroll,
                 resultLabel, btnSubmit
@@ -252,13 +242,17 @@ public class Main extends Application {
         root.setRight(rightPanel);
         root.setCenter(centerPanel);
 
-        // เริ่มเกมครั้งแรก (สร้างผู้เล่นตัวจริง)
+        // เริ่มเกมและเสียง
+        SoundManager.startRandomBGM();
         handleRestart();
 
         Scene scene = new Scene(root, 1200, 800);
-        primaryStage.setTitle("Math UNO Duel - Full Version");
+        primaryStage.setTitle("Math UNO Duel - Final Version");
         primaryStage.setScene(scene);
         primaryStage.show();
+
+        // หยุดเพลงเมื่อปิดโปรแกรม
+        primaryStage.setOnCloseRequest(e -> SoundManager.stopBGM());
     }
 
     private void handleRestart() {
@@ -287,6 +281,8 @@ public class Main extends Application {
         btnSubmit.setDisable(false);
         btnSkip.setDisable(false);
         btnChangeTarget.setDisable(false);
+
+        SoundManager.startRandomBGM(); // สุ่มเพลงใหม่ทุกครั้งที่รีสตาร์ท
 
         setupTimers();
         updateUI();
@@ -355,6 +351,7 @@ public class Main extends Application {
 
     private void handleChangeTarget() {
         if (isAutoSkipping || isGameOver) return;
+        SoundManager.playSFX("target_change.wav"); // เล่นเสียงสุ่มเป้าหมาย
         engine.setTargetCard(engine.generateRandomCard());
         engine.undoFromIndex(0);
         turnSecondsRemaining = maxTurnSeconds;
@@ -369,6 +366,7 @@ public class Main extends Application {
 
         btn.setOnAction(e -> {
             if (!isGameOver && engine.getCurrentPlayer() == owner && engine.canPlayCard(card) && !isAutoSkipping) {
+                SoundManager.playSFX("card_place.wav"); // เสียงลงไพ่
                 owner.removeCard(card);
                 engine.getExpressionList().add(card);
                 updateUI();
@@ -377,21 +375,21 @@ public class Main extends Application {
         return btn;
     }
 
-    // อัปเดตเมธอดนี้ให้รับหมายเลขผู้เล่น (1 หรือ 2) แทนการรับ Object ผู้เล่นโดยตรง
     private Button createOperatorButton(Operator op, int playerNum) {
         Button btn = new Button(op.getSymbol());
         btn.setPrefSize(50, 50);
         btn.setFont(Font.font("Arial", FontWeight.BOLD, 20));
         btn.setOnAction(e -> {
-            // ดึงผู้เล่นตัวจริงจาก Engine รอบปัจจุบันมาตรวจสอบ
             Player owner = (playerNum == 1) ? engine.getPlayer1() : engine.getPlayer2();
 
             if (isGameOver || isAutoSkipping || engine.getCurrentPlayer() != owner) return;
 
             if (engine.canPlayOperator()) {
+                SoundManager.playSFX("operator_click.wav"); // เสียงคลิกเครื่องหมาย
                 engine.getExpressionList().add(op);
                 updateUI();
             } else if (engine.canReplaceOperator()) {
+                SoundManager.playSFX("operator_click.wav");
                 engine.replaceLastOperator(op);
                 updateUI();
             }
@@ -418,16 +416,16 @@ public class Main extends Application {
             rightPanel.setDisable(false);
         }
 
-        // --- อัปเดตการแสดงผลปุ่มเครื่องหมาย (เปิดให้กดถ้าลงต่อได้ หรือ สลับได้) ---
-        boolean canOpOrReplace = engine.canPlayOperator() || engine.canReplaceOperator();
-        for (Button b : p1Operators) {
-            b.setDisable(!isP1Turn || !canOpOrReplace);
-        }
-        for (Button b : p2Operators) {
-            b.setDisable(isP1Turn || !canOpOrReplace);
-        }
+        // แสดงสถานะการถูกดีบัฟ (Debuff) จากการ์ดพิเศษ
+        String warningText = "";
+        if (engine.isCurrentUndoLocked()) warningText += "🔒 คุณไม่สามารถคืนการ์ดได้ในตานี้! ";
+        if (engine.isCurrentWildBanned()) warningText += "🚫🌈 ห้ามลงการ์ดเปลี่ยนสีในตานี้! ";
+        effectWarningLabel.setText(warningText);
 
-        // จัดเรียงไพ่ P1
+        boolean canOpOrReplace = engine.canPlayOperator() || engine.canReplaceOperator();
+        for (Button b : p1Operators) b.setDisable(!isP1Turn || !canOpOrReplace);
+        for (Button b : p2Operators) b.setDisable(isP1Turn || !canOpOrReplace);
+
         p1HandPanel.getChildren().clear();
         List<Button> p1Playable = new ArrayList<>();
         List<Button> p1Unplayable = new ArrayList<>();
@@ -452,7 +450,6 @@ public class Main extends Application {
         p1HandPanel.getChildren().addAll(p1Playable);
         p1HandPanel.getChildren().addAll(p1Unplayable);
 
-        // จัดเรียงไพ่ P2
         p2HandPanel.getChildren().clear();
         List<Button> p2Playable = new ArrayList<>();
         List<Button> p2Unplayable = new ArrayList<>();
@@ -477,7 +474,6 @@ public class Main extends Application {
         p2HandPanel.getChildren().addAll(p2Playable);
         p2HandPanel.getChildren().addAll(p2Unplayable);
 
-        // ตรวจสอบ Auto-Skip
         if (engine.getExpressionList().isEmpty()) {
             boolean currentPlayerCanPlay = isP1Turn ? p1CanPlayAny : p2CanPlayAny;
             if (!currentPlayerCanPlay) {
@@ -498,7 +494,6 @@ public class Main extends Application {
             }
         }
 
-        // วาดสมการตรงกลางใหม่ (พร้อมระบบ Undo)
         expressionPanel.getChildren().clear();
         for (int i = 0; i < engine.getExpressionList().size(); i++) {
             Object item = engine.getExpressionList().get(i);
@@ -517,12 +512,19 @@ public class Main extends Application {
                 itemBtn.setPrefSize(50, 50);
             }
 
-            itemBtn.setOnAction(e -> {
-                if (!isAutoSkipping && !isGameOver) {
-                    engine.undoFromIndex(index);
-                    updateUI();
-                }
-            });
+            // ถ้าโดนแบนการคืนไพ่ (Lock Undo) ปุ่มใน Expression Area จะถูกล็อค
+            if (engine.isCurrentUndoLocked()) {
+                itemBtn.setDisable(true);
+                itemBtn.setOpacity(0.8);
+            } else {
+                itemBtn.setOnAction(e -> {
+                    if (!isAutoSkipping && !isGameOver) {
+                        SoundManager.playSFX("card_undo.wav"); // เสียงดึงไพ่กลับ
+                        engine.undoFromIndex(index);
+                        updateUI();
+                    }
+                });
+            }
 
             expressionPanel.getChildren().add(itemBtn);
         }
@@ -555,6 +557,8 @@ public class Main extends Application {
         isGameOver = true;
         turnTimer.stop();
         gameTimer.stop();
+        SoundManager.stopBGM(); // หยุดเพลง
+        SoundManager.playSFX("win_fanfare.wav"); // เล่นเสียงฉลองชัยชนะ
 
         turnLabel.setText(message);
         turnLabel.setTextFill(javafx.scene.paint.Color.GREEN);
